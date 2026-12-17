@@ -84,6 +84,8 @@ export interface CentreStats {
   enrolled: number;
   /** Average attendance on held sessions as a 0..1 share of enrolled, or null when not recorded. */
   attendance: number | null;
+  /** Held sessions with no attendance figure recorded. */
+  sessionsWithoutAttendance: number;
   withBothScores: number;
   movedUp: number;
   /** Children without both scores. Their change is unknown. */

@@ -51,6 +51,7 @@ export function computeProgramme(raw: RawData): Programme {
         sessionsHeld: held.length,
         enrolled: kids.length,
         attendance,
+        sessionsWithoutAttendance: held.length - counted.length,
         withBothScores: both.length,
         movedUp: up,
         missingScores: kids.length - both.length,
