@@ -8,6 +8,6 @@ pages_build_output_dir = "./dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "ground-truth"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "73492ffc-eb83-4fdd-8de3-ddfa468a49b9"
 preview_database_id = "DB"
 migrations_dir = "migrations"
