@@ -30,6 +30,17 @@ export const looksLikeWhatsApp = (text: string) =>
 
 let counter = 0;
 
+/**
+ * Explains why a file was refused. It only repeats the first row back when it looks like a short
+ * list of column names, so a title line or account details from the wrong file are never echoed.
+ */
+export function unrecognised(header: string[]): string {
+  const cols = header.map((h) => h.trim()).filter(Boolean);
+  const looksLikeHeaders = cols.length >= 2 && cols.length <= 8 && cols.every((c) => c.length <= 30);
+  const seen = looksLikeHeaders ? `Columns found: ${cols.join(", ")}.` : "The first row does not look like a list of column names.";
+  return `This does not look like programme data. ${seen} Expected a sessions sheet (centre, date, held), a scores sheet (centre, child ID, baseline, endline), or a WhatsApp chat export. Nothing was uploaded.`;
+}
+
 export function buildItem(
   filename: string,
   text: string,
@@ -42,14 +53,7 @@ export function buildItem(
   else {
     const grid = parseCsv(text);
     kind = grid.length ? detectKind(grid[0]) : null;
-    if (!kind) {
-      return {
-        ok: false,
-        error: grid.length
-          ? `Could not tell what this is. Columns found: ${grid[0].map((h) => h.trim()).join(", ")}. Expected a sessions sheet (centre, date, held) or a scores sheet (centre, child ID, baseline, endline).`
-          : "The file is empty.",
-      };
-    }
+    if (!kind) return { ok: false, error: grid.length ? unrecognised(grid[0]) : "The file is empty." };
   }
 
   let rows: unknown[] = [];
