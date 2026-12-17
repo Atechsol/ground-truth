@@ -77,6 +77,19 @@ describe("parseChildren", () => {
   });
 });
 
+describe("child ID column names", () => {
+  it("accepts student, pupil and learner but never a plain name column", () => {
+    for (const h of ["Student", "Pupil ID", "Learner"]) {
+      expect(parseChildren(`Centre,${h},Start level,End level\nYerwada,Y1,Letters,Words`).rows).toHaveLength(1);
+    }
+    expect(parseChildren("Centre,Name,Baseline,Endline\nYerwada,Asha,1,2").rows).toHaveLength(0);
+  });
+  it("reads word levels from start and end level columns", () => {
+    const r = parseChildren("Centre,Student,Start level,End level\nYerwada,Y1,Letters,Words").rows[0];
+    expect([r.baseline, r.endline]).toEqual([1, 2]);
+  });
+});
+
 describe("missing columns", () => {
   it("says which column is missing and saves nothing", () => {
     const { rows, report } = parseChildren("Centre,Student ID,Baseline\nKothrud,K1,2");

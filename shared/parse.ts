@@ -110,7 +110,8 @@ const SYNONYMS = {
   date: ["date", "session date", "day", "session day"],
   status: ["status", "held", "session status", "conducted", "session held"],
   present: ["present", "attendance", "children present", "attended", "kids present", "count", "students present"],
-  childId: ["child id", "child code", "childid", "student id", "id", "code", "student code", "child"],
+  // Plain "name" is deliberately left out: a column of names is exactly what should not be uploaded.
+  childId: ["child id", "child code", "childid", "student id", "id", "code", "student code", "child", "student", "pupil", "pupil id", "learner", "learner id"],
   baseline: ["baseline", "baseline level", "pre", "pre level", "start level", "level start"],
   endline: ["endline", "endline level", "post", "post level", "end level", "level end"],
 } as const;
