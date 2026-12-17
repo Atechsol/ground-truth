@@ -15,7 +15,9 @@
     "pages:deploy": "pnpm build && wrangler pages deploy dist --project-name ground-truth --branch main"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "hono": "^5.0.3",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
