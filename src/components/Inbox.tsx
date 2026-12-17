@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { centreId } from "@shared/parse";
 import { SAMPLE_FILES, SAMPLE_SENDERS, type SampleFile } from "@shared/sample";
 import { ApiError, clearData, postIngest, tagNotes, type Summary } from "../api";
-import { buildItem, centresIn, FileMeta, PastedText, toRequest, type TrayItem } from "../ingest";
+import { tableToCsv } from "@shared/docs";
+import { DocumentError, isDocument, readDocument } from "../documents";
+import { buildDocItem, buildItem, centresIn, defaultDocOptions, FileMeta, PastedText, toRequest, type DocOptions, type TrayItem } from "../ingest";
 
 interface Props {
   summary: Summary;
@@ -36,7 +38,10 @@ export function Inbox({ summary, onSaved, onCleared }: Props) {
     setTray((cur) => {
       const next = [...cur, built.item];
       const names = knownCentres(next);
-      return next.map((it) => (it.kind === "notes" && it.id !== built.item.id && it.status === "ready" ? rebuild(it, names, it.senderCentres) : it));
+      return next.map((it) => {
+        if (it.kind !== "notes" || it.id === built.item.id || it.status !== "ready") return it;
+        return it.doc ? buildDocItem(it.filename, it.doc, names, it.id) : rebuild(it, names, it.senderCentres);
+      });
     });
     return true;
   }
@@ -51,9 +56,41 @@ export function Inbox({ summary, onSaved, onCleared }: Props) {
     for (const f of Array.from(files)) {
       const meta = FileMeta.safeParse({ name: f.name, size: f.size });
       if (!meta.success) { say("bad", `${f.name}: ${meta.error.issues[0].message}`); continue; }
-      addItem(f.name, await f.text());
+      if (isDocument(f.name)) await addDocument(f);
+      else addItem(f.name, await f.text());
     }
     if (fileInput.current) fileInput.current.value = "";
+  }
+
+  /** A report can hold field notes (paragraphs) and tables. Tables that look like sheets become their own items. */
+  async function addDocument(f: File) {
+    say("info", `Reading ${f.name}…`);
+    try {
+      const content = await readDocument(f);
+      const known = knownCentres(tray);
+      const added: TrayItem[] = [];
+      let ignored = 0;
+      content.tables.forEach((t, i) => {
+        const b = buildItem(`${f.name} · table ${i + 1}`, tableToCsv(t), known);
+        if (b.ok) added.push(b.item); else ignored++;
+      });
+      const notes = buildDocItem(f.name, defaultDocOptions(f.name, content.text, f.lastModified), known);
+      if (notes.rows.length) added.push(notes);
+      if (!added.length) return say("bad", `${f.name}: no usable text or sheet-like tables were found.`);
+      setTray((cur) => [...cur, ...added]);
+      say("info", ignored
+        ? `${ignored} ${ignored === 1 ? "table" : "tables"} in ${f.name} did not look like a sessions or scores sheet and ${ignored === 1 ? "was" : "were"} ignored.`
+        : `Read ${f.name}. Check the report below before adding.`);
+    } catch (e) {
+      say("bad", `${f.name}: ${e instanceof DocumentError ? e.message : "Could not read this document."}`);
+    }
+  }
+
+  function setDoc(id: string, patch: Partial<DocOptions>) {
+    setTray((cur) => {
+      const names = knownCentres(cur);
+      return cur.map((it) => (it.id === id && it.doc ? buildDocItem(it.filename, { ...it.doc, ...patch }, names, it.id) : it));
+    });
   }
 
   function addPasted() {
@@ -146,8 +183,8 @@ export function Inbox({ summary, onSaved, onCleared }: Props) {
     <div className="inbox">
       <h2>Inbox</h2>
       <p className="lede">
-        Drop the files you already have: a sessions sheet, a child scores sheet, or a WhatsApp chat export. You see a plain-language report first.
-        Nothing is saved until you confirm.
+        Drop the files you already have: a sessions sheet, a child scores sheet, a WhatsApp chat export, or a PDF or Word report.
+        You see a plain-language report first. Nothing is saved until you confirm.
       </p>
 
       <label
@@ -156,9 +193,9 @@ export function Inbox({ summary, onSaved, onCleared }: Props) {
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); void onFiles(e.dataTransfer.files); }}
       >
-        <input ref={fileInput} id="inbox-file" type="file" accept=".csv,.tsv,.txt" multiple onChange={(e) => void onFiles(e.target.files)} />
+        <input ref={fileInput} id="inbox-file" type="file" accept=".csv,.tsv,.txt,.pdf,.docx" multiple onChange={(e) => void onFiles(e.target.files)} />
         <b>Drop files here or choose files</b>
-        <span>.csv or .txt up to 2 MB. In WhatsApp: open the group, then Export chat, Without media.</span>
+        <span>.csv or .txt up to 2 MB, .pdf or .docx up to 8 MB. Files are read in your browser. Scanned PDFs (photos of pages) can’t be read. In WhatsApp: open the group, then Export chat, Without media.</span>
       </label>
 
       <div className="row-actions">
@@ -177,7 +214,7 @@ export function Inbox({ summary, onSaved, onCleared }: Props) {
       {message && <p className={`msg ${message.tone}`} role="status">{message.text}</p>}
 
       {tray.map((it) => (
-        <TrayCard key={it.id} item={it} centres={knownCentres(tray)} busy={busy} onAssign={assign} onSave={saveOne} onRemove={() => setTray((c) => c.filter((x) => x.id !== it.id))} />
+        <TrayCard key={it.id} item={it} centres={knownCentres(tray)} busy={busy} onAssign={assign} onDoc={setDoc} onSave={saveOne} onRemove={() => setTray((c) => c.filter((x) => x.id !== it.id))} />
       ))}
       {ready.length > 1 && (
         <button className="btn big" type="button" disabled={busy} onClick={() => void saveAll()}>Add all {ready.length} files</button>
@@ -220,25 +257,27 @@ export function Inbox({ summary, onSaved, onCleared }: Props) {
   );
 }
 
-function TrayCard({ item, centres, busy, onAssign, onSave, onRemove }: {
+function TrayCard({ item, centres, busy, onAssign, onDoc, onSave, onRemove }: {
   item: TrayItem; centres: string[]; busy: boolean;
   onAssign: (id: string, sender: string, centre: string) => void;
+  onDoc: (id: string, patch: Partial<DocOptions>) => void;
   onSave: (it: TrayItem) => void; onRemove: () => void;
 }) {
   const r = item.report;
   const saved = item.status === "saved";
+  const noun = item.kind !== "notes" ? ["row", "rows"] : item.doc ? ["paragraph", "paragraphs"] : ["message", "messages"];
   const preview = item.rows.slice(0, 3) as Record<string, unknown>[];
   const cols = preview[0] ? Object.keys(preview[0]) : [];
   return (
     <section className={`tray ${item.status}`} aria-label={item.filename}>
       <header>
-        <span className={`kind ${item.kind}`}>{KIND_LABEL[item.kind]}</span>
+        <span className={`kind ${item.kind}`}>{item.doc ? "Report notes" : KIND_LABEL[item.kind]}</span>
         <b className="fn">{item.filename}</b>
         {!saved && <button className="x sm" type="button" aria-label={`Remove ${item.filename}`} onClick={onRemove}>✕</button>}
       </header>
 
       <p className="report">
-        Read <b>{r.rowsRead}</b> {item.kind === "notes" ? "messages" : "rows"}. <b>{r.accepted}</b> usable
+        Read <b>{r.rowsRead}</b> {noun[1]}. <b>{r.accepted}</b> usable
         {r.skipped.length > 0 && <>, <b className="bad">{r.skipped.length} skipped</b></>}.
       </p>
 
@@ -275,6 +314,27 @@ function TrayCard({ item, centres, busy, onAssign, onSave, onRemove }: {
         </div>
       )}
 
+      {item.doc && !saved && (
+        <div className="docopts">
+          <div className="field">
+            <label htmlFor={`${item.id}-date`}>Report date</label>
+            <input id={`${item.id}-date`} type="date" value={item.doc.date} onChange={(e) => onDoc(item.id, { date: e.target.value })} />
+            <small>{item.doc.dateNote}</small>
+          </div>
+          <div className="field">
+            <label htmlFor={`${item.id}-author`}>Author or source</label>
+            <input id={`${item.id}-author`} type="text" maxLength={60} value={item.doc.author} onChange={(e) => onDoc(item.id, { author: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor={`${item.id}-centre`}>Centre for paragraphs that name none</label>
+            <select id={`${item.id}-centre`} value={item.doc.centre} onChange={(e) => onDoc(item.id, { centre: e.target.value })}>
+              <option value="">Leave unassigned</option>
+              {centres.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+
       {preview.length > 0 && !saved && (
         <div className="scroll">
           <table className="preview">
@@ -288,7 +348,7 @@ function TrayCard({ item, centres, busy, onAssign, onSave, onRemove }: {
       {item.error && <p className="msg bad">{item.error}</p>}
       {saved ? <p className="msg ok">Added to Ground Truth.</p> : (
         <button className="btn" type="button" disabled={busy || !!item.blocked || item.status === "saving"} onClick={() => onSave(item)}>
-          {item.status === "saving" ? "Adding…" : `Add ${r.accepted} ${item.kind === "notes" ? (r.accepted === 1 ? "message" : "messages") : r.accepted === 1 ? "row" : "rows"}`}
+          {item.status === "saving" ? "Adding…" : `Add ${r.accepted} ${noun[r.accepted === 1 ? 0 : 1]}`}
         </button>
       )}
     </section>

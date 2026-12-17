@@ -146,6 +146,11 @@ canvas.hover { cursor: pointer; }
 .sender { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
 .sender small { color: var(--ink-soft); }
 .sender select { background: var(--cream); border: 2px solid var(--cream-edge); border-radius: 8px; padding: 3px 8px; }
+.docopts { display: grid; gap: 10px; margin: 10px 0; }
+.field { display: grid; gap: 3px; }
+.field label { font: 600 13px var(--font-display); }
+.field small { color: var(--ink-soft); font-size: 12px; line-height: 1.35; }
+.field input, .field select { background: var(--cream); border: 2px solid var(--cream-edge); border-radius: 8px; padding: 5px 9px; max-width: 360px; }
 .scroll { overflow-x: auto; margin: 8px 0; }
 .preview { border-collapse: collapse; font-size: 12.5px; width: 100%; }
 .preview th, .preview td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--cream-edge); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }

@@ -1,13 +1,25 @@
 import { z } from "zod";
-import { detectKind, parseChildren, parseCsv, parseSessions, parseWhatsApp } from "@shared/parse";
+import { findDate, textToNotes } from "@shared/docs";
+import { detectKind, parseChildren, parseCsv, parseDate, parseSessions, parseWhatsApp } from "@shared/parse";
 import { IngestRequest, type IngestKind, type IngestReport } from "@shared/schemas";
 
+const MB = 1024 * 1024;
+
 /** Browser-side checks that run before anything is parsed. */
-export const FileMeta = z.object({
-  name: z.string().min(1),
-  size: z.number().max(2 * 1024 * 1024, "That file is larger than 2 MB. Split it into smaller files."),
-}).refine((f) => /\.(csv|tsv|txt)$/i.test(f.name), "Use a .csv or .txt file (WhatsApp: Export chat, without media).");
-export const PastedText = z.string().trim().min(1, "Paste some rows or a chat first.").max(2 * 1024 * 1024, "That is more than 2 MB. Split it up.");
+export const FileMeta = z
+  .object({ name: z.string().min(1), size: z.number() })
+  .refine((f) => /\.(csv|tsv|txt|pdf|docx)$/i.test(f.name), "Use a .csv, .txt, .docx or .pdf file (WhatsApp: Export chat, without media).")
+  .refine((f) => !/\.(pdf|docx)$/i.test(f.name) || f.size <= 8 * MB, "That document is larger than 8 MB. Split it into smaller files.")
+  .refine((f) => /\.(pdf|docx)$/i.test(f.name) || f.size <= 2 * MB, "That file is larger than 2 MB. Split it into smaller files.");
+export const PastedText = z.string().trim().min(1, "Paste some rows or a chat first.").max(2 * MB, "That is more than 2 MB. Split it up.");
+
+/** What the user can set on notes read from a PDF or Word report. */
+export const DocOptions = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a report date.").refine((d) => parseDate(d) !== null, "Pick a real date."),
+  author: z.string().trim().min(1, "Add a name for the author or source.").max(60, "Keep the author name under 60 characters."),
+  centre: z.string().max(60),
+});
+export type DocOptions = z.infer<typeof DocOptions>;
 
 export interface TrayItem {
   id: string;
@@ -18,6 +30,8 @@ export interface TrayItem {
   report: IngestReport;
   senders: { sender: string; count: number; centre: string | null }[];
   senderCentres: Record<string, string>;
+  /** Set when the notes came from a PDF or Word report instead of a WhatsApp chat. */
+  doc?: DocOptions & { text: string; dateNote: string };
   status: "ready" | "saving" | "saved" | "error";
   error?: string;
   /** Message from the zod check that stops saving, if any. */
@@ -66,6 +80,31 @@ export function buildItem(
   const item: TrayItem = { id, filename, text, kind, rows, report, senders, senderCentres, status: "ready" };
   item.blocked = validate(item);
   return { ok: true, item };
+}
+
+/** Starting values for a report: its own date if it has one, otherwise the file's last-modified date. */
+export function defaultDocOptions(filename: string, text: string, modified: number): NonNullable<TrayItem["doc"]> {
+  const found = findDate(text);
+  return {
+    text,
+    date: found ?? new Date(modified).toISOString().slice(0, 10),
+    dateNote: found ? "Date found in the document." : "No date found in the document, so the file’s last-modified date is used. Change it if it is wrong.",
+    author: filename.replace(/\.[^.]+$/, "").slice(0, 60) || "Report",
+    centre: "",
+  };
+}
+
+/** Reads report text into notes using the options the user can change. */
+export function buildDocItem(filename: string, doc: NonNullable<TrayItem["doc"]>, knownCentres: string[], id = `item-${++counter}`): TrayItem {
+  const opts = DocOptions.safeParse({ date: doc.date, author: doc.author, centre: doc.centre });
+  const base = { id, filename, text: doc.text, kind: "notes" as const, senders: [], senderCentres: {}, doc, status: "ready" as const };
+  if (!opts.success) {
+    return { ...base, rows: [], report: { kind: "notes", rowsRead: 0, accepted: 0, skipped: [], warnings: [] }, blocked: opts.error.issues[0].message };
+  }
+  const { rows, report } = textToNotes(doc.text, { centres: knownCentres, defaultCentre: opts.data.centre || null, date: opts.data.date, author: opts.data.author });
+  const item: TrayItem = { ...base, rows, report };
+  item.blocked = validate(item);
+  return item;
 }
 
 /** Runs the same zod schema the server uses, so nothing the API would reject can be sent. */
