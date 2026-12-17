@@ -1,0 +1,29 @@
+/* Layout idea: full-bleed isometric world with cream game-style HUD chips on top. */
+:root {
+  --cream: #f6e7bd;
+  --cream-edge: #e2c986;
+  --cream-shadow: #b99a5b;
+  --ink: #4a3426;
+  --ink-soft: #7a6450;
+  --terra: #e0603f;
+  --teal: #5f9ea0;
+  --pink: #ef86a8;
+  --good: #4f9d4f;
+  --warn: #e29a2b;
+  --bad: #d4493a;
+  --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #86b86a;
+  color: var(--ink);
+  font-family: var(--font-body);
+  overflow: hidden;
+}
+:focus-visible { outline: 3px solid var(--terra); outline-offset: 2px; }
+.boot { padding: 24px; font-family: var(--font-display); }

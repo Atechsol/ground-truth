@@ -1,0 +1,13 @@
+name = "ground-truth"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "./dist"
+
+# Shared D1 database. Create it once with `wrangler d1 create ground-truth`
+# and paste the returned id below before the first deploy.
+# preview_database_id = "DB" makes `wrangler pages dev` use a local database.
+[[d1_databases]]
+binding = "DB"
+database_name = "ground-truth"
+database_id = "00000000-0000-0000-0000-000000000000"
+preview_database_id = "DB"
+migrations_dir = "migrations"
