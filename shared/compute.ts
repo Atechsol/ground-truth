@@ -95,7 +95,7 @@ export function computeClaims(p: Programme): Claim[] {
           id: "reach",
           status: "supported",
           claim: `We reached ${t.enrolled} children.`,
-          evidence: `Counted from enrolment rows across ${p.centres.length} centres. This is enrolment, not regular attendance${
+          evidence: `Counted from enrolment rows across ${p.centres.length} ${p.centres.length === 1 ? "centre" : "centres"}. This is enrolment, not regular attendance${
             t.attendance !== null ? `; average attendance on session days is about ${pct(t.attendance)}` : "; attendance has not been recorded"
           }.`,
         }

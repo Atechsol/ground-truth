@@ -47,12 +47,14 @@ export type NoteRow = z.infer<typeof NoteRow>;
 export const MAX_ROWS = 5000;
 const rows = <T extends z.ZodType>(row: T) => z.array(row).min(1, "No rows to add").max(MAX_ROWS);
 const filename = z.string().trim().max(120).default("pasted");
+/** How many rows the browser skipped, kept only for the import history. */
+const skipped = z.number().int().min(0).max(1_000_000).default(0);
 
 /** Body of POST /api/ingest. The server re-validates everything the browser parsed. */
 export const IngestRequest = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("sessions"), filename, rows: rows(SessionRow) }),
-  z.object({ kind: z.literal("children"), filename, rows: rows(ChildRow) }),
-  z.object({ kind: z.literal("notes"), filename, rows: rows(NoteRow) }),
+  z.object({ kind: z.literal("sessions"), filename, skipped, rows: rows(SessionRow) }),
+  z.object({ kind: z.literal("children"), filename, skipped, rows: rows(ChildRow) }),
+  z.object({ kind: z.literal("notes"), filename, skipped, rows: rows(NoteRow) }),
 ]);
 export type IngestRequest = z.infer<typeof IngestRequest>;
 export type IngestKind = IngestRequest["kind"];
