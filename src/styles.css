@@ -146,6 +146,15 @@ canvas.hover { cursor: pointer; }
 .sender { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
 .sender small { color: var(--ink-soft); }
 .sender select { background: var(--cream); border: 2px solid var(--cream-edge); border-radius: 8px; padding: 3px 8px; }
+.tour-layer { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+.tour-bubble { position: absolute; left: 0; top: 0; width: min(340px, calc(100vw - 24px)); pointer-events: auto; background: var(--cream); border: 3px solid var(--cream-edge); border-radius: 16px; box-shadow: 0 5px 0 var(--cream-shadow); padding: 12px 14px 4px; transform: translate(12px, 80px); }
+.tour-bubble::after { content: ""; position: absolute; left: 50%; bottom: -12px; width: 18px; height: 18px; background: var(--cream); border-right: 3px solid var(--cream-edge); border-bottom: 3px solid var(--cream-edge); transform: translateX(-50%) rotate(45deg); }
+.tour-bubble h3 { margin: 2px 24px 4px 0; font: 700 17px var(--font-display); }
+.tour-count { color: var(--ink-soft); font-size: 12px; }
+.tour-body { font-size: 14px; line-height: 1.45; }
+.tour-claims { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+.tour-bubble .row-actions { margin: 8px 0 8px; }
+.tour-btn { font-weight: 700; }
 .docopts { display: grid; gap: 10px; margin: 10px 0; }
 .field { display: grid; gap: 3px; }
 .field label { font: 600 13px var(--font-display); }

@@ -8,18 +8,20 @@ interface Props {
   sceneRef: MutableRefObject<WorldScene | null>;
   onSelect: (id: string | null) => void;
   onInbox: () => void;
+  onGuideScreen?: (x: number, y: number) => void;
 }
 
-export function World({ programme, selected, sceneRef, onSelect, onInbox }: Props) {
+export function World({ programme, selected, sceneRef, onSelect, onInbox, onGuideScreen }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
-  const handlers = useRef({ onSelect, onInbox });
-  handlers.current = { onSelect, onInbox };
+  const handlers = useRef({ onSelect, onInbox, onGuideScreen });
+  handlers.current = { onSelect, onInbox, onGuideScreen };
 
   useEffect(() => {
     const scene = new WorldScene(canvas.current!, labels.current!, {
       onSelect: (id) => handlers.current.onSelect(id),
       onInbox: () => handlers.current.onInbox(),
+      onGuideScreen: (x, y) => handlers.current.onGuideScreen?.(x, y),
     });
     sceneRef.current = scene;
     return () => { scene.dispose(); sceneRef.current = null; };

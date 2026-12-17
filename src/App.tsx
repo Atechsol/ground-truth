@@ -6,7 +6,13 @@ import { Hud } from "./components/Hud";
 import { Inbox } from "./components/Inbox";
 import { About, Ledger, Modal, NotesPanel } from "./components/Panels";
 import { World } from "./components/World";
+import { Tour } from "./tour/Tour";
+import { demoAfter, demoBefore } from "./tour/demo";
 import type { WorldScene } from "./world/scene";
+
+const SEEN = "ground-truth-tour-seen";
+const wasSeen = () => { try { return localStorage.getItem(SEEN) === "1"; } catch { return true; } };
+const markSeen = () => { try { localStorage.setItem(SEEN, "1"); } catch { /* private mode: the tour is simply offered again */ } };
 
 type Panel = "inbox" | "ledger" | "notes" | "about" | null;
 const pct = (x: number | null) => (x === null ? "none" : `${Math.round(x * 100)}%`);
@@ -40,6 +46,45 @@ export function App() {
   const latest = useRef<Summary | null>(null);
   latest.current = summary;
 
+  // Guided tour: runs on browser-only demo data and never touches the server.
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [demo, setDemo] = useState<Summary | null>(null);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const offered = useRef(false);
+  const touring = tourStep !== null && demo !== null;
+
+  const startTour = useCallback(() => {
+    setDemo(demoBefore());
+    setSelected(null);
+    setPanel(null);
+    setTourStep(0);
+  }, []);
+  const exitTour = useCallback((startOwn: boolean) => {
+    markSeen();
+    sceneRef.current?.guideShow(false);
+    setTourStep(null);
+    setDemo(null);
+    setSelected(null);
+    if (startOwn) setPanel("inbox");
+  }, []);
+  const onGuideScreen = useCallback((x: number, y: number) => {
+    const el = bubbleRef.current;
+    if (!el) return;
+    const w = window.innerWidth;
+    const bw = el.offsetWidth || 340;
+    const left = Math.min(Math.max(x - bw / 2, 12), w - bw - 12);
+    const top = Math.max(y - 12 - (el.offsetHeight || 200), 70);
+    el.style.transform = `translate(${left}px, ${top}px)`;
+  }, []);
+  const onAddFollowUp = useCallback(() => {
+    setDemo(demoAfter());
+    setTimeout(() => sceneRef.current?.pulse(["katraj"]), 200);
+  }, []);
+  const onTourStep = useCallback((n: number) => {
+    if (n <= 1) setDemo(demoBefore());
+    setTourStep(n);
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
       const s = await getSummary();
@@ -53,6 +98,12 @@ export function App() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  // Offer the tour once, to first-time visitors looking at an empty map.
+  useEffect(() => {
+    if (!summary || offered.current) return;
+    offered.current = true;
+    if (summary.programme.isEmpty && !wasSeen()) startTour();
+  }, [summary, startTour]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 10000);
@@ -69,24 +120,32 @@ export function App() {
     setTimeout(() => sceneRef.current?.pulse(ids), 250);
   }
 
-  const centre = summary?.programme.centres.find((c) => c.id === selected) ?? null;
+  const view = touring ? demo : summary;
+  const centre = view?.programme.centres.find((c) => c.id === selected) ?? null;
   const closePanel = useCallback(() => setPanel(null), []);
-  const empty = summary?.programme.isEmpty ?? false;
+  const empty = !touring && (summary?.programme.isEmpty ?? false);
+  // While the tour runs, nothing can open the real Inbox, so nothing can be saved by accident.
+  const open = (p: Panel) => { if (!touring) setPanel(p); };
 
   return (
     <div className="app">
-      {summary && (
+      {view && (
         <World
-          programme={summary.programme}
+          programme={view.programme}
           selected={selected}
           sceneRef={sceneRef}
-          onSelect={setSelected}
-          onInbox={() => setPanel("inbox")}
+          onSelect={(id) => { if (!touring) setSelected(id); }}
+          onInbox={() => open("inbox")}
+          onGuideScreen={onGuideScreen}
         />
       )}
 
-      {summary && (
-        <Hud programme={summary.programme} onInbox={() => setPanel("inbox")} onLedger={() => setPanel("ledger")} onNotes={() => setPanel("notes")} onAbout={() => setPanel("about")} />
+      {view && (
+        <Hud programme={view.programme} onInbox={() => open("inbox")} onLedger={() => open("ledger")} onNotes={() => open("notes")} onAbout={() => open("about")} />
+      )}
+
+      {touring && tourStep !== null && demo && (
+        <Tour step={tourStep} demo={demo} sceneRef={sceneRef} bubbleRef={bubbleRef} onStep={onTourStep} onSelect={setSelected} onAddFollowUp={onAddFollowUp} onExit={exitTour} />
       )}
 
       {!summary && !error && <p className="status-pill">Loading the map…</p>}
@@ -96,7 +155,7 @@ export function App() {
         </div>
       )}
 
-      {summary && centre && !panel && <CentreCard centre={centre} programme={summary.programme} notes={summary.notes} onClose={() => setSelected(null)} />}
+      {view && centre && !panel && !touring && <CentreCard centre={centre} programme={view.programme} notes={view.notes} onClose={() => setSelected(null)} />}
 
       {summary && empty && !panel && (
         <section className="card welcome">
@@ -104,6 +163,7 @@ export function App() {
           <p>Ground Truth shows what your records can and cannot say. Start by dropping a sessions sheet, a child scores sheet or a WhatsApp export into the Inbox.</p>
           <div className="row-actions">
             <button className="btn" type="button" onClick={() => setPanel("inbox")}>Open the Inbox</button>
+            <button className="btn ghost" type="button" onClick={startTour}>Take the 2-minute tour</button>
           </div>
         </section>
       )}
@@ -117,6 +177,7 @@ export function App() {
       )}
 
       <div className="zoom">
+        {!touring && <button className="tool sm tour-btn" type="button" aria-label="Take the guided tour" title="Take the guided tour" onClick={startTour}>?</button>}
         <button className="tool sm" type="button" aria-label="Zoom in" onClick={() => sceneRef.current?.zoomBy(1.25)}>+</button>
         <button className="tool sm" type="button" aria-label="Zoom out" onClick={() => sceneRef.current?.zoomBy(0.8)}>−</button>
       </div>
