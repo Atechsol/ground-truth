@@ -28,6 +28,13 @@ drops files into the Inbox:
 | Sessions sheet | centre, date, held yes/no, children present |
 | Child scores sheet | centre, child ID, baseline level, endline level |
 | WhatsApp export | the facilitators' group, Export chat, without media |
+| PDF or Word (.docx) report | paragraphs become field notes; tables in Word files that look like a sessions or scores sheet are read as sheets |
+
+Reports are read in the browser (`pdfjs-dist` for PDFs, `fflate` plus a small XML reader for Word files), so the file itself is never uploaded.
+Centre headings such as "Katraj centre report" link the paragraphs under them to that centre, and any other section heading
+resets the link so a paragraph is never credited to the wrong centre. The report date comes from the document or its last-modified date,
+and the author, date and default centre can be changed before saving. Scanned PDFs (photos of pages) have no text to read and are refused with a message; there is no OCR.
+Older `.doc` files are not supported.
 
 For each file the Inbox shows a plain-language report before anything is saved: what was read, which columns were matched,
 which rows were skipped and why, and warnings (for example child IDs that look like names). Parsing runs in the browser,
