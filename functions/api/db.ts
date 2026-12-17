@@ -109,6 +109,19 @@ export async function loadNotes(db: D1Database, limit = 300): Promise<NoteView[]
   return results.map((r) => ({ id: r.id, centre: r.centre_id, centreName: r.centre_name, date: r.date, sender: r.sender, text: r.text, theme: r.theme }));
 }
 
+export async function loadUntagged(db: D1Database, limit: number) {
+  const { results } = await db
+    .prepare("SELECT id, text FROM notes WHERE theme IS NULL ORDER BY date DESC LIMIT ?1")
+    .bind(limit)
+    .all<{ id: string; text: string }>();
+  return results;
+}
+
+export async function saveThemes(db: D1Database, updates: { id: string; theme: Theme; source: "rule" | "ai" }[]) {
+  if (!updates.length) return;
+  await db.batch(updates.map((u) => db.prepare("UPDATE notes SET theme = ?2, theme_source = ?3 WHERE id = ?1 AND theme IS NULL").bind(u.id, u.theme, u.source)));
+}
+
 export async function loadBatches(db: D1Database) {
   const { results } = await db
     .prepare("SELECT id, kind, filename, rows_accepted AS accepted, rows_skipped AS skipped, created_at AS createdAt FROM batches ORDER BY created_at DESC, rowid DESC LIMIT 8")
