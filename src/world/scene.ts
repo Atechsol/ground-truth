@@ -4,7 +4,11 @@ import type { CentreStats, Programme } from "@shared/schemas";
 export interface SceneHandlers {
   onSelect: (id: string | null) => void;
   onInbox: () => void;
+  /** Screen position (px) just above the guide's head, called every frame while the guide is visible. */
+  onGuideScreen?: (x: number, y: number) => void;
 }
+
+export type GuideTarget = "inbox" | { centre: string };
 
 const SPACING = 9.5;
 const INBOX_ID = "__inbox";
@@ -75,6 +79,33 @@ function makeKid(i: number) {
   return { g, head };
 }
 
+/** Pip, the tour guide: a friendlier figure with a cap, a badge and arms that can wave. */
+function makeGuide() {
+  const g = new THREE.Group();
+  box(0.14, 0.35, 0.14, 0x4a3426, -0.12, 0.2, 0, g);
+  box(0.14, 0.35, 0.14, 0x4a3426, 0.12, 0.2, 0, g);
+  box(0.5, 0.6, 0.34, 0xe0603f, 0, 0.65, 0, g);
+  box(0.16, 0.16, 0.04, 0xfff8e2, 0.12, 0.72, 0.19, g, false);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 12), lambert(0xd9a066));
+  head.position.y = 1.3; head.castShadow = true; g.add(head);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), lambert(0x5f9ea0));
+  cap.position.y = 1.33; cap.castShadow = true; g.add(cap);
+  box(0.36, 0.05, 0.22, 0x4a8486, 0, 1.33, 0.28, g, false);
+  const arm = (side: number) => {
+    const a = new THREE.Group();
+    a.position.set(side * 0.34, 0.92, 0);
+    box(0.12, 0.5, 0.12, 0xe0603f, 0, -0.22, 0, a);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), lambert(0xd9a066));
+    hand.position.y = -0.5; a.add(hand);
+    g.add(a);
+    return a;
+  };
+  const wrap = new THREE.Group();
+  wrap.add(g);
+  wrap.scale.setScalar(1.15);
+  return { root: wrap, body: g, left: arm(-1), right: arm(1) };
+}
+
 interface Pin { id: string; el: HTMLDivElement; pos: THREE.Vector3; group: THREE.Group }
 interface Courier { g: THREE.Group; path: THREE.Vector3[]; seg: number; target: string }
 
@@ -92,6 +123,10 @@ export class WorldScene {
   private bobbers: { head: THREE.Mesh; ph: number; sp: number }[] = [];
   private tiles: { m: THREE.Mesh; ph: number }[] = [];
   private couriers: Courier[] = [];
+  private guide: ReturnType<typeof makeGuide> | null = null;
+  private guideWaypoints: THREE.Vector3[] = [];
+  private guideWaving = false;
+  private guideWalking = false;
   private bounce = new Map<string, number>();
   private inbox = new THREE.Group();
   private inboxPos = new THREE.Vector3(16, 0, 0);
@@ -281,6 +316,46 @@ export class WorldScene {
 
   zoomBy(f: number) { this.zoomGoal = Math.max(0.5, Math.min(2, this.zoomGoal * f)); }
 
+  /* ---------- tour guide ---------- */
+
+  private guideSpot(t: GuideTarget): THREE.Vector3 {
+    if (t !== "inbox") {
+      const g = this.groups.get(t.centre);
+      if (g) return new THREE.Vector3(g.position.x + 4.9, 0.1, g.position.z);
+    }
+    return new THREE.Vector3(this.inboxPos.x - 3.6, 0.1, 3.2);
+  }
+
+  guideShow(visible: boolean) {
+    if (!visible) {
+      if (this.guide) this.scene.remove(this.guide.root);
+      this.guide = null;
+      this.guideWaypoints = [];
+      return;
+    }
+    if (!this.guide) {
+      this.guide = makeGuide();
+      this.guide.root.position.copy(this.guideSpot("inbox"));
+      this.guide.root.rotation.y = Math.PI / 4;
+      this.scene.add(this.guide.root);
+    }
+  }
+
+  /** Walks the guide to a place, keeping to the road so it never cuts through a building. */
+  guideGoto(t: GuideTarget, instant = false) {
+    if (!this.guide) this.guideShow(true);
+    const g = this.guide!.root;
+    const spot = this.guideSpot(t);
+    if (instant) { g.position.copy(spot); this.guideWaypoints = []; return; }
+    const pts: THREE.Vector3[] = [];
+    if (Math.abs(g.position.z) > 1.6) pts.push(new THREE.Vector3(g.position.x, 0.1, 0));
+    pts.push(new THREE.Vector3(spot.x, 0.1, 0));
+    pts.push(spot);
+    this.guideWaypoints = pts;
+  }
+
+  guideWave(on: boolean) { this.guideWaving = on; }
+
   /** Sends courier figures from the Inbox to each centre that just received data. */
   pulse(ids: string[]) {
     if (REDUCED) { ids.forEach((id) => this.bounce.set(id, 1)); return; }
@@ -411,6 +486,37 @@ export class WorldScene {
 
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     const v = new THREE.Vector3();
+
+    if (this.guide) {
+      const { root, body, left, right } = this.guide;
+      const to = this.guideWaypoints[0];
+      this.guideWalking = !!to;
+      if (to) {
+        const dir = to.clone().sub(root.position);
+        dir.y = 0;
+        const step = 7 * dt;
+        if (dir.length() <= step) { root.position.copy(to); this.guideWaypoints.shift(); }
+        else {
+          dir.normalize();
+          root.position.addScaledVector(dir, step);
+          root.rotation.y = Math.atan2(dir.x, dir.z);
+        }
+      } else {
+        // Arrived: turn to face the camera.
+        const d = Math.atan2(Math.sin(Math.PI / 4 - root.rotation.y), Math.cos(Math.PI / 4 - root.rotation.y));
+        root.rotation.y += d * 0.15;
+      }
+      if (!REDUCED) {
+        body.position.y = this.guideWalking ? Math.abs(Math.sin(t * 12)) * 0.07 : Math.sin(t * 2) * 0.02;
+        left.rotation.x = this.guideWalking ? Math.sin(t * 12) * 0.7 : 0;
+        if (this.guideWaving && !this.guideWalking) { right.rotation.z = -(2.5 + Math.sin(t * 9) * 0.35); right.rotation.x = 0; }
+        else { right.rotation.z = 0; right.rotation.x = this.guideWalking ? -Math.sin(t * 12) * 0.7 : 0; }
+      } else {
+        right.rotation.z = this.guideWaving ? -2.5 : 0;
+      }
+      v.set(root.position.x, root.position.y + 2.15, root.position.z).project(this.cam);
+      this.h.onGuideScreen?.((v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h);
+    }
     for (const p of this.pins) {
       v.set(p.pos.x, p.pos.y + p.group.position.y, p.pos.z).project(this.cam);
       p.el.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
