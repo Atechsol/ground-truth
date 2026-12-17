@@ -38,7 +38,7 @@ score in a new file never erases a score already saved.
 
 - **Frontend:** React 19, Vite, Three.js (isometric orthographic scene), Zod for input validation
 - **API:** Hono as a Cloudflare Pages Function (`functions/api`), Zod validation, D1 (SQLite) storage
-- **AI:** Groq (`llama-3.1-8b-instant` by default). Tokens are kept low: free rules catch obvious chatter, the rest goes in one
+- **AI:** Groq (`openai/gpt-oss-20b` by default, set `GROQ_MODEL` to change it; Groq retired `llama-3.1-8b-instant` in August 2026). Tokens are kept low: free rules catch obvious chatter, the rest goes in one
   batched request with one-letter theme codes in and out, replies are checked against a fixed list, and every tag is saved so
   nothing is sent twice. Keyword rules are the fallback if there is no key or Groq fails.
 - **Shared:** `shared/` holds the schemas, parsers, computations and sample data used by both sides, with Vitest tests.

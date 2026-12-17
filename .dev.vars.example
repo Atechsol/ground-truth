@@ -1,5 +1,5 @@
 # Copy to .dev.vars (git-ignored) for local development.
 # Without a key, note tagging falls back to free keyword rules.
 GROQ_API_KEY=
-# Optional. Defaults to llama-3.1-8b-instant.
+# Optional. Defaults to openai/gpt-oss-20b.
 # GROQ_MODEL=
