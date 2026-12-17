@@ -48,22 +48,35 @@ export function parseReply(content: string, count: number): (Theme | null)[] {
   });
 }
 
-export async function tagWithGroq(texts: string[], apiKey: string, model = "llama-3.1-8b-instant"): Promise<(Theme | null)[]> {
+/** Groq retired llama-3.1-8b-instant on 2026-08-16. gpt-oss-20b is their recommended small replacement. */
+export const DEFAULT_MODEL = "openai/gpt-oss-20b";
+
+/**
+ * gpt-oss models reason before answering and reasoning tokens count against the limit,
+ * so they get low effort and extra headroom. Other models get a tight cap.
+ */
+export function buildBody(model: string, texts: string[]) {
+  const reasoning = model.startsWith("openai/gpt-oss");
+  return {
+    model,
+    temperature: 0,
+    max_completion_tokens: reasoning ? 400 + 8 * texts.length : 20 + 8 * texts.length,
+    ...(reasoning ? { reasoning_effort: "low", include_reasoning: false } : {}),
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: buildPrompt(texts) },
+    ],
+  };
+}
+
+export async function tagWithGroq(texts: string[], apiKey: string, model = DEFAULT_MODEL): Promise<(Theme | null)[]> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      max_tokens: 8 * texts.length + 20,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: buildPrompt(texts) },
-      ],
-    }),
+    body: JSON.stringify(buildBody(model, texts)),
   });
-  if (!res.ok) throw new Error(`Groq returned ${res.status}`);
+  if (!res.ok) throw new Error(`Groq returned ${res.status}${res.status === 404 ? " (model not found, check GROQ_MODEL)" : ""}`);
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   return parseReply(data.choices?.[0]?.message?.content ?? "", texts.length);
 }

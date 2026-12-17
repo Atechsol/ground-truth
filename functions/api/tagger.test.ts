@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { buildPrompt, isChatter, keywordTheme, parseReply } from "./tagger";
+import { buildBody, buildPrompt, DEFAULT_MODEL, isChatter, keywordTheme, parseReply } from "./tagger";
+
+describe("buildBody", () => {
+  it("defaults to a model Groq still serves, with low reasoning effort and room to answer", () => {
+    const b = buildBody(DEFAULT_MODEL, ["a", "b"]) as Record<string, unknown>;
+    expect(DEFAULT_MODEL).toBe("openai/gpt-oss-20b");
+    expect(b.reasoning_effort).toBe("low");
+    expect(b.include_reasoning).toBe(false);
+    expect(b.max_completion_tokens as number).toBeGreaterThanOrEqual(400);
+  });
+  it("sends no reasoning options to other models", () => {
+    const b = buildBody("qwen/qwen3.6-27b", ["a"]) as Record<string, unknown>;
+    expect(b.reasoning_effort).toBeUndefined();
+  });
+});
 
 describe("isChatter", () => {
   it("catches greetings and emoji-only messages without a model call", () => {
