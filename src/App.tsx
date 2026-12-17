@@ -64,7 +64,7 @@ export function App() {
     const next = await refresh();
     if (!next) return;
     const lines = whatChanged(before, next);
-    if (lines.length) setToast(lines);
+    setToast(lines.length ? lines : ["Added. None of the headline numbers changed."]);
     setPanel(null);
     setTimeout(() => sceneRef.current?.pulse(ids), 250);
   }
