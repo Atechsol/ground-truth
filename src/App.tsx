@@ -120,7 +120,7 @@ export function App() {
         <button className="tool sm" type="button" aria-label="Zoom in" onClick={() => sceneRef.current?.zoomBy(1.25)}>+</button>
         <button className="tool sm" type="button" aria-label="Zoom out" onClick={() => sceneRef.current?.zoomBy(0.8)}>−</button>
       </div>
-      <div className="badge">Sample data · imaginary NGO · drag to pan · tap a building</div>
+      <div className="badge">Prototype · everyone sees the same data · drag to pan · tap a building</div>
 
       {summary && panel && (
         <Modal title={panel} onClose={closePanel}>
